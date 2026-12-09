@@ -1,0 +1,2 @@
+name: Questions
+purpose: Short questions with one expected answer each; a script grader compares the reply with vars.expected.

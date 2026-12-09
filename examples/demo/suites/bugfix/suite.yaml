@@ -1,0 +1,5 @@
+name: Bug fixes
+purpose: Small Python modules with one bug each; the agent edits the module in a work directory and hidden tests decide.
+defaults:
+  system: file://prompts/system.txt
+  timeout: 120

@@ -1,0 +1,60 @@
+name: Answers
+description: The grader passes a reply that contains every line of the expected answer.
+prompt: "{{question}}"
+assert:
+  - type: script
+    value: file://graders/grade.py
+    timeout: 30
+cases:
+  - id: capital
+    tags: [geography]
+    vars:
+      question: What is the capital of Australia?
+      expected: Canberra
+  - id: boiling
+    tags: [science]
+    vars:
+      question: At what temperature in degrees Celsius does water boil at sea level?
+      expected: "100"
+      unit: celsius
+  - id: primes
+    tags: [math]
+    vars:
+      question: List the prime numbers below 20, comma separated.
+      expected: 2, 3, 5, 7, 11, 13, 17, 19
+  - id: http-codes
+    tags: [web]
+    difficulty: medium
+    vars:
+      question: Give the meaning of each HTTP status code from 200 to 504 that a REST client must handle, one per line as "code meaning".
+      expected: |-
+        200 OK
+        201 Created
+        202 Accepted
+        204 No Content
+        301 Moved Permanently
+        302 Found
+        304 Not Modified
+        307 Temporary Redirect
+        308 Permanent Redirect
+        400 Bad Request
+        401 Unauthorized
+        403 Forbidden
+        404 Not Found
+        405 Method Not Allowed
+        409 Conflict
+        410 Gone
+        412 Precondition Failed
+        415 Unsupported Media Type
+        422 Unprocessable Content
+        429 Too Many Requests
+        500 Internal Server Error
+        501 Not Implemented
+        502 Bad Gateway
+        503 Service Unavailable
+        504 Gateway Timeout
+  - id: planets
+    tags: [science]
+    vars:
+      question: Name the planets of the solar system in order from the Sun.
+      expected: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune

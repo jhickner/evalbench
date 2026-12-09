@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "evalbench grader output",
+  "type": "object",
+  "required": ["pass"],
+  "additionalProperties": false,
+  "properties": {
+    "pass": {"type": "boolean"},
+    "score": {"type": "number", "minimum": 0, "maximum": 1},
+    "detail": {"type": "string"},
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "pass"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "pass": {"type": "boolean"},
+          "detail": {"type": "string"},
+          "score": {"type": "number", "minimum": 0, "maximum": 1},
+          "weight": {"type": "number", "minimum": 0}
+        }
+      }
+    },
+    "labels": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "metrics": {"type": "object", "additionalProperties": {"type": "number"}}
+  }
+}

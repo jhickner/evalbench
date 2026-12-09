@@ -1,0 +1,7 @@
+name: qa
+hypothesis: The large model answers every question; the small model drops lines from long answers.
+tests: [answers]
+repeats: 2
+variants:
+  base: {description: Large model, model: demo-large}
+  small: {description: Small model, model: demo-small}

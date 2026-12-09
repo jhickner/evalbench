@@ -1,0 +1,9 @@
+/evalbench
+evalbench.db
+*.db-*
+web/node_modules/
+web/dist/
+__pycache__/
+.worktrees/
+.DS_Store
+/evalbench.exe

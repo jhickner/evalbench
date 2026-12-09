@@ -1,0 +1,10 @@
+name: Demo
+defaults:
+  subject: demo-large
+  repeats: 3
+work:
+  keep: never
+  pass_env: [PATH, LANG]
+models:
+  - {id: demo-large, provider: exec, command: [python3, agents/agent.py, large], concurrency: 48, enabled: true, use: [subject]}
+  - {id: demo-small, provider: exec, command: [python3, agents/agent.py, small], concurrency: 48, enabled: true, use: [subject]}

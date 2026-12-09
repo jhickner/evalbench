@@ -1,0 +1,1 @@
+You are working in a small Python repository. Read the module, reproduce the bug, fix it with the smallest change that satisfies the spec, and reply with a short summary of the fix.

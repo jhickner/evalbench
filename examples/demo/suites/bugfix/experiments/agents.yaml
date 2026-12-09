@@ -1,0 +1,11 @@
+name: agents
+hypothesis: A tests-first system prompt closes most of the gap on hard fixes; the small model trails on medium and hard cases.
+tests: [fixes]
+repeats: 3
+k: 3
+variants:
+  base: {description: Large model, model: demo-large}
+  tdd: {description: "Large, tests first", model: demo-large, system: file://prompts/tests-first.txt, max_turns: 30}
+  map: {description: "Large, repo map", model: demo-large, context: file://prompts/repo-map.md}
+  small: {description: Small model, model: demo-small}
+  small-tdd: {description: "Small, tests first", model: demo-small, system: file://prompts/tests-first.txt, max_turns: 30}

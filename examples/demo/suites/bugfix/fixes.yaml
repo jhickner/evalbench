@@ -1,0 +1,78 @@
+name: Module fixes
+description: One bug per module; the hidden tests for the module decide.
+prompt: file://prompts/task.txt
+workdir:
+  starter:
+    - {from: "starter/{{module}}.py", to: "{{module}}.py"}
+    - {from: "prompts/notes.md", to: "NOTES.md", render: true}
+  reference:
+    - {from: "reference/{{module}}.py", to: "{{module}}.py"}
+  artifacts: ["{{module}}.py"]
+  ignore: ["__pycache__/**"]
+assert:
+  - type: checker
+    value: file://checkers/check.py
+    hidden: ["hidden/test_{{module}}.py"]
+    timeout: 30
+    capture: [report.txt]
+cases:
+  - id: paginate
+    summary: Pages are 1-based
+    difficulty: easy
+    tags: [api]
+    vars: {title: Pagination off by one, module: paginate, function: paginate, probe: "print(paginate(list(range(10)), 1, 3))", spec: "paginate(items, page, size) returns the given 1-based page. page 1 of range(10) with size 3 is [0, 1, 2]; pages past the end are empty; page < 1 raises ValueError.", expected: "[0, 1, 2]"}
+  - id: backoff
+    summary: Retry delays respect the cap
+    difficulty: easy
+    tags: [api]
+    vars: {title: Backoff ignores cap, module: backoff, function: delays, probe: "print(delays(8, 1, 10))", spec: "delays(attempts, base, cap) returns exponential retry delays base * 2**i, each at most cap. Negative attempts return [].", expected: "[1, 2, 4, 8, 10, 10, 10, 10]"}
+  - id: roman
+    summary: Subtractive numerals
+    difficulty: easy
+    tags: [strings]
+    vars: {title: Roman numerals, module: roman, function: to_roman, probe: "print(to_roman(1994))", spec: "to_roman(n) uses subtractive notation (4 is IV, 1994 is MCMXCIV) and raises ValueError outside 1..3999.", expected: "MCMXCIV"}
+  - id: semver
+    summary: Numeric version ordering
+    difficulty: medium
+    tags: [parsing]
+    vars: {title: Version comparison, module: semver, function: compare, probe: "print(compare('1.10.0', '1.9.0'))", spec: "compare(a, b) returns -1, 0 or 1 by semantic version order: numeric fields compare as integers and a pre-release sorts before its release.", expected: "1"}
+  - id: slug
+    summary: ASCII slugs from Unicode titles
+    difficulty: medium
+    tags: [strings]
+    vars: {title: Slugs from titles, module: slug, function: slugify, probe: "print(slugify('Crème Brûlée'))", spec: "slugify(s) strips accents, lowercases, replaces each run of non-alphanumeric characters with one hyphen, and trims leading and trailing hyphens.", expected: "creme-brulee"}
+  - id: csvline
+    summary: Quoted fields and escaped quotes
+    difficulty: medium
+    tags: [parsing]
+    vars: {title: CSV line splitting, module: csvline, function: split_csv, probe: "print(split_csv('a,\"b,c\",d'))", spec: "split_csv(line) splits one CSV line: double-quoted fields may contain commas, and a doubled quote inside quotes is a literal quote.", expected: "['a', 'b,c', 'd']"}
+  - id: intervals
+    summary: Touching and nested ranges merge
+    difficulty: medium
+    tags: [data-structures]
+    vars: {title: Interval merge, module: intervals, function: merge, probe: "print(merge([(1, 10), (2, 3)]))", spec: "merge(intervals) returns sorted, non-overlapping intervals; touching intervals such as (1, 2) and (2, 3) merge, and nested intervals keep the outer end.", expected: "[(1, 10)]"}
+  - id: deepmerge
+    summary: Nested config overrides
+    difficulty: medium
+    tags: [data-structures]
+    vars: {title: Config deep merge, module: deepmerge, function: merge, probe: "print(merge({'db': {'host': 'x', 'port': 1}}, {'db': {'port': 2}}))", spec: "merge(base, override) merges nested dicts recursively; non-dict values in override replace base values; neither input is mutated.", expected: "{'db': {'host': 'x', 'port': 2}}"}
+  - id: duration
+    summary: Compound durations like 1h30m
+    difficulty: medium
+    tags: [parsing]
+    vars: {title: Duration parsing, module: duration, function: parse_duration, probe: "print(parse_duration('1h30m'))", spec: "parse_duration(s) returns seconds for strings made of number+unit pairs (s, m, h, d) such as 1h30m; anything else raises ValueError.", expected: "5400"}
+  - id: lru
+    summary: Reads and updates refresh recency
+    difficulty: hard
+    tags: [data-structures]
+    vars: {title: LRU eviction order, module: lru, function: LRUCache, probe: "c = LRUCache(2); c.put('a', 1); c.put('b', 2); c.get('a'); c.put('c', 3); print(c.get('a'), c.get('b'))", spec: "LRUCache(capacity) evicts the least recently used key; get and put both mark a key as most recently used.", expected: "1 None"}
+  - id: wrap
+    summary: Long words split at the width
+    difficulty: hard
+    tags: [strings]
+    vars: {title: Word wrap, module: wrap, function: wrap, probe: "print(wrap('a supercalifragilistic word', 8))", spec: "wrap(text, width) returns lines of at most width characters, splitting on any whitespace; words longer than width are split into width-sized pieces.", expected: "['a', 'supercal', 'ifragili', 'stic', 'word']"}
+  - id: bucket
+    summary: Refill never exceeds capacity
+    difficulty: hard
+    tags: [api]
+    vars: {title: Token bucket refill, module: bucket, function: TokenBucket, probe: "b = TokenBucket(1, 2); print(sum(b.take(100) for _ in range(5)))", spec: "TokenBucket(rate, capacity).take(now, n) refills at rate tokens per second up to capacity, then takes n tokens if available.", expected: "2"}
