@@ -413,6 +413,7 @@ export default function CellPage({ exp, id, variant, test, caseId, query }: { ex
     <div className="page">
       <Header
         title={<><TestLink k={key}>{desc}</TestLink> × {variant}</>}
+        doc={`${desc} × ${variant} · Run #${id}`}
         badge={query.get('stress') ? <span className="fake-tag">Fake data · layout test</span> : undefined}
         sub={
           <span className="sans">

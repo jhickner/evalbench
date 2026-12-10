@@ -52,7 +52,16 @@ export function TestLink({ k, className, title, children }: { k: string; classNa
   )
 }
 
-export function Header({ title, sub, actions, badge }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; badge?: ReactNode }) {
+export function useTitle(...parts: (string | undefined)[]) {
+  const t = [...parts, 'evalbench'].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')
+  useEffect(() => {
+    document.title = t
+  })
+}
+
+export function Header({ title, sub, actions, badge, doc }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; badge?: ReactNode; doc?: string }) {
+  const ctx = useContext(SuiteCtx)
+  useTitle(doc ?? (typeof title === 'string' ? title : undefined), ctx ? ctx.yaml.name || ctx.s : undefined)
   return (
     <div className="head">
       <div className="head-l">

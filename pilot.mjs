@@ -191,6 +191,64 @@ async function testTabs(G, t, base) {
 }
 
 const groups = {
+  async titles() {
+    const G = "titles";
+    const ws = mkdtempSync(join(tmpdir(), "eb-titles-"));
+    const proj = join(ws, "demo");
+    cpSync(join(ROOT, "examples/demo"), proj, { recursive: true });
+    let srv;
+    try {
+      await execP(EB, ["run", "-n", "1", "-v", "base", "-repeats", "1", "suites/bugfix/experiments/agents.yaml"], { cwd: proj, maxBuffer: 1 << 24 });
+      srv = await ownServer(ws);
+      const html = await (await fetch(srv.base + "/")).text();
+      const icons = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g)].map(m => m[1]);
+      for (const href of [...icons, "/favicon.ico"]) {
+        const r = await fetch(srv.base + href);
+        const len = (await r.arrayBuffer()).byteLength;
+        check(G, `${href} serves`, r.status === 200 && len > 0, `${r.status} ${r.headers.get("content-type")} ${len}B`);
+      }
+      check(G, "index links svg favicon", icons.includes("/favicon.svg"), icons.join(" "));
+      const y = await (await fetch(`${srv.base}/api/p/demo/suites/bugfix/yaml`)).json();
+      const suite = y.name || "bugfix";
+      const run = (await (await fetch(`${srv.base}/api/p/demo/suites/bugfix/experiments/agents/runs`)).json())[0];
+      const rd = await (await fetch(`${srv.base}/api/p/demo/suites/bugfix/experiments/agents/runs/${run.id}`)).json();
+      const res = rd.results[0];
+      const t = await tab();
+      await t.viewport(1440, 900, 1);
+      await t.send("Page.navigate", { url: srv.base + "/#/p/demo/s/bugfix/tests" });
+      await t.waitFor(`document.querySelectorAll('.lrow.fy-row').length > 0`);
+      const tests = await t.ev(`document.querySelector('.head h1').textContent`);
+      const testHref = await t.ev(`document.querySelector('.lrow.fy-row').getAttribute('href')`);
+      const pages = [
+        ["tests", "/p/demo/s/bugfix/tests", `document.querySelectorAll('.lrow.fy-row').length > 0`, `${tests} · ${suite} · evalbench`],
+        ["test detail", testHref.slice(1), `document.querySelectorAll('.tabs a').length >= 3`, null],
+        ["variants", "/p/demo/s/bugfix/variants", `document.querySelector('.head h1')?.textContent === 'Variants'`, `Variants · ${suite} · evalbench`],
+        ["variant detail", "/p/demo/s/bugfix/variants/agents/base", `document.querySelector('.head h1')?.textContent === 'Variant base'`, `Variant base · ${suite} · evalbench`],
+        ["runs", "/p/demo/s/bugfix/runs", `document.querySelector('.head h1')?.textContent === 'Runs'`, `Runs · ${suite} · evalbench`],
+        ["run", `/p/demo/s/bugfix/runs/agents/${run.id}`, `document.querySelector('.head h1')?.textContent.startsWith('Run #')`, `Run #${run.id}${run.label ? ` · ${run.label}` : ""} · ${suite} · evalbench`],
+        ["cell", `/p/demo/s/bugfix/runs/agents/${run.id}/${res.arm}/${res.test}/${res.case_id}`, `!!document.querySelector('.head h1 .tlink')`, null],
+        ["file", "/p/demo/s/bugfix/file/suite.yaml", `document.querySelector('.head h1')?.textContent === 'suite.yaml'`, `suite.yaml · ${suite} · evalbench`],
+        ["settings", "/p/demo/settings", `document.querySelector('.head h1')?.textContent === 'Settings'`, "Settings · evalbench"],
+      ];
+      const seen = new Set();
+      for (const [name, hash, ready, want] of pages) {
+        await t.hash(hash, ready);
+        let exp = want;
+        if (name === "test detail") exp = `${await t.ev(`document.querySelector('.head h1').textContent`)} · ${suite} · evalbench`;
+        if (name === "cell") exp = `${await t.ev(`document.querySelector('.head h1').textContent`)} · Run #${run.id} · ${suite} · evalbench`;
+        await t.waitFor(`document.title === ${JSON.stringify(exp)}`, 2000).catch(() => {});
+        const got = await t.ev(`document.title`);
+        seen.add(got);
+        check(G, `${name} title`, got === exp, got);
+      }
+      check(G, "titles differ per page", seen.size === pages.length, `${seen.size}/${pages.length}`);
+      check(G, "no console errors", t.errors.length === 0, t.errors.slice(0, 2).join(" | "));
+      t.close();
+    } finally {
+      srv?.kill();
+      rmSync(ws, { recursive: true, force: true });
+    }
+  },
   async tags() {
     const G = "tags";
     const exp = await expectedCases();

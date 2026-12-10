@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { api, type ProjectInfo, type ProjectTree, type RunSummary, type SuiteYaml } from './api'
 import Settings, { FilePage } from './Settings'
 import { TestDetail, TestList } from './Tests'
@@ -83,6 +83,9 @@ export default function App() {
   const [suite, setSuite] = useState<{ key: string; yaml: SuiteYaml; runs: (RunSummary & { exp: string })[] } | null>(null)
   const [err, setErr] = useState('')
 
+  useLayoutEffect(() => {
+    document.title = 'evalbench'
+  }, [hash])
   useEffect(() => {
     api.projects().then((ps) => setProjects(ps ?? []), (e) => setErr(String(e)))
   }, [])
