@@ -52,6 +52,9 @@ type Result struct {
 	JobDir        string             `json:"job_dir,omitempty"`
 	Tries         int                `json:"tries,omitempty"`
 	Retries       []Try              `json:"retries,omitempty"`
+	Runtime       string             `json:"runtime,omitempty"`
+	PeakRSSMB     float64            `json:"peak_rss_mb,omitempty"`
+	Concurrency   int                `json:"concurrency,omitempty"`
 
 	atts []Attachment
 }
@@ -108,7 +111,7 @@ type Store struct {
 
 const (
 	oldCols    = `variant_hash, case_hash, rep, cached, test, case_id, output, transcript, calls, grades, grader_hash, pass, score, error, in_tok, out_tok, turns, latency_ms, cost_usd`
-	newCols    = `setup_ms, subject_ms, capture_ms, check_ms, exit_code, timed_out, status, labels, metrics, tool_call_count, job_dir, mcp_call_count, tries, retries`
+	newCols    = `setup_ms, subject_ms, capture_ms, check_ms, exit_code, timed_out, status, labels, metrics, tool_call_count, job_dir, mcp_call_count, tries, retries, runtime, peak_rss_mb, concurrency`
 	resultCols = oldCols + `, ` + newCols
 )
 
@@ -131,7 +134,10 @@ var migrations = []string{`
 	ALTER TABLE live ADD COLUMN lims TEXT DEFAULT '';`, `
 	ALTER TABLE run_results ADD COLUMN mcp_call_count INTEGER DEFAULT 0;`, `
 	ALTER TABLE run_results ADD COLUMN tries INTEGER DEFAULT 1;
-	ALTER TABLE run_results ADD COLUMN retries TEXT DEFAULT '';`}
+	ALTER TABLE run_results ADD COLUMN retries TEXT DEFAULT '';`, `
+	ALTER TABLE run_results ADD COLUMN runtime TEXT DEFAULT '';
+	ALTER TABLE run_results ADD COLUMN peak_rss_mb REAL DEFAULT 0;
+	ALTER TABLE run_results ADD COLUMN concurrency INTEGER DEFAULT 0;`}
 
 func openStore(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
@@ -204,6 +210,9 @@ func (s *Store) migrate() error {
 func (s *Store) newOr(cols, old string) string {
 	if s.ver < 1 {
 		return old
+	}
+	if s.ver < 6 {
+		cols = strings.Replace(cols, ", runtime, peak_rss_mb, concurrency", ", '', 0, 0", 1)
 	}
 	if s.ver < 5 {
 		cols = strings.Replace(cols, ", tries, retries", ", 1, ''", 1)
@@ -401,10 +410,10 @@ func (s *Store) Put(r Result) error {
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(`INSERT OR REPLACE INTO run_results (run_id, `+resultCols+`) VALUES (?`+strings.Repeat(",?", 33)+`)`,
+	_, err = tx.Exec(`INSERT OR REPLACE INTO run_results (run_id, `+resultCols+`) VALUES (?`+strings.Repeat(",?", 36)+`)`,
 		r.RunID, r.VariantHash, r.CaseHash, r.Rep, r.Cached, r.Test, r.CaseID, r.Output, r.Transcript, r.Calls, r.Grades, r.GraderHash, r.Pass, r.Score, r.Error, r.InTok, r.OutTok, r.Turns, r.LatencyMS, r.CostUSD,
 		r.SetupMS, r.SubjectMS, r.CaptureMS, r.CheckMS, r.ExitCode, r.TimedOut, r.Status, jsonOrEmpty(r.Labels, len(r.Labels) == 0), jsonOrEmpty(r.Metrics, len(r.Metrics) == 0), r.ToolCallCount, r.JobDir, r.MCPCallCount,
-		max(r.Tries, 1), jsonOrEmpty(r.Retries, len(r.Retries) == 0))
+		max(r.Tries, 1), jsonOrEmpty(r.Retries, len(r.Retries) == 0), r.Runtime, r.PeakRSSMB, r.Concurrency)
 	if err != nil {
 		return err
 	}
@@ -497,7 +506,7 @@ func scanResult(sc interface{ Scan(...any) error }, withTranscript bool) (Result
 	var r Result
 	var labels, metrics, retries string
 	dest := []any{&r.RunID, &r.VariantHash, &r.CaseHash, &r.Rep, &r.Cached, &r.Test, &r.CaseID, &r.Output, &r.Calls, &r.Grades, &r.GraderHash, &r.Pass, &r.Score, &r.Error, &r.InTok, &r.OutTok, &r.Turns, &r.LatencyMS, &r.CostUSD, &r.At,
-		&r.SetupMS, &r.SubjectMS, &r.CaptureMS, &r.CheckMS, &r.ExitCode, &r.TimedOut, &r.Status, &labels, &metrics, &r.ToolCallCount, &r.JobDir, &r.MCPCallCount, &r.Tries, &retries}
+		&r.SetupMS, &r.SubjectMS, &r.CaptureMS, &r.CheckMS, &r.ExitCode, &r.TimedOut, &r.Status, &labels, &metrics, &r.ToolCallCount, &r.JobDir, &r.MCPCallCount, &r.Tries, &retries, &r.Runtime, &r.PeakRSSMB, &r.Concurrency}
 	if withTranscript {
 		dest = append(dest, &r.Transcript)
 	}
@@ -510,7 +519,7 @@ func scanResult(sc interface{ Scan(...any) error }, withTranscript bool) (Result
 
 func (s *Store) selectResult() string {
 	return `SELECT run_id, variant_hash, case_hash, rep, cached, test, case_id, output, calls, grades, grader_hash, pass, score, error, in_tok, out_tok, turns, latency_ms, cost_usd, at, ` +
-		s.newOr(newCols, `0, 0, 0, 0, 0, 0, '', '', '', 0, '', 0, 1, ''`)
+		s.newOr(newCols, `0, 0, 0, 0, 0, 0, '', '', '', 0, '', 0, 1, '', '', 0, 0`)
 }
 
 func (s *Store) Run(id int64) (*Run, error) {
@@ -686,6 +695,54 @@ type ArmStat struct {
 	AllOutTok int64 `json:"all_out_tok"`
 	Turns     int   `json:"turns"`
 	P50MS     int64 `json:"p50_ms"`
+	ToolCalls int   `json:"tool_calls"`
+	AgentStat
+}
+
+type AgentStat struct {
+	Runtime     string  `json:"runtime,omitempty"`
+	PeakRSSMB   float64 `json:"peak_rss_mb,omitempty"`
+	PeakRSSMax  float64 `json:"peak_rss_max_mb,omitempty"`
+	Concurrency int     `json:"concurrency,omitempty"`
+}
+
+func runtimes(s string) string {
+	var out []string
+	for _, x := range strings.Split(s, ",") {
+		if x = strings.TrimSpace(x); x != "" && !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, " + ")
+}
+
+func (s *Store) agentStats(run int64, out map[string]ArmStat) error {
+	if s.ver < 1 {
+		return nil
+	}
+	cols := `'', 0, 0, 0`
+	if s.ver >= 6 {
+		cols = `coalesce(group_concat(DISTINCT nullif(runtime, '')), ''), coalesce(avg(nullif(peak_rss_mb, 0)), 0), coalesce(max(peak_rss_mb), 0), coalesce(max(concurrency), 0)`
+	}
+	rows, err := s.db.Query(`SELECT variant_hash, sum(CASE WHEN error='' THEN tool_call_count ELSE 0 END), `+cols+` FROM run_results WHERE run_id=? GROUP BY variant_hash`, run)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var vh, rt string
+		var calls int
+		var g AgentStat
+		if err := rows.Scan(&vh, &calls, &rt, &g.PeakRSSMB, &g.PeakRSSMax, &g.Concurrency); err != nil {
+			return err
+		}
+		g.Runtime = runtimes(rt)
+		a := out[vh]
+		a.ToolCalls, a.AgentStat = calls, g
+		out[vh] = a
+	}
+	return rows.Err()
 }
 
 func (s *Store) RunStats(run int64, k int) (map[string]ArmStat, error) {
@@ -763,7 +820,10 @@ func (s *Store) RunStats(run int64, k int) (map[string]ArmStat, error) {
 		a.LatencyAll, a.CostAll = acc.ms, acc.cost
 		out[vh] = a
 	}
-	return out, res.Err()
+	if err := res.Err(); err != nil {
+		return nil, err
+	}
+	return out, s.agentStats(run, out)
 }
 
 func (s *Store) RunOutcomes(run int64) ([]Result, error) {

@@ -1,0 +1,8 @@
+name: parity
+hypothesis: The API runtime matches the CLI on the four triage metrics with less memory per run and more runs at once.
+tests: [picks]
+repeats: 3
+concurrency: 16
+variants:
+  kb: {description: "KB v2 on the store, Sonnet, CLI", model: flow, env: {KB: v2, KB2_BACKEND: store, RETRIEVAL: hybrid, MODEL: claude-sonnet-5-5, AGENT_RUNTIME: cli}}
+  kb-api: {description: "KB v2 on the store, Sonnet, API runtime", model: flow, env: {KB: v2, KB2_BACKEND: store, RETRIEVAL: hybrid, MODEL: claude-sonnet-5-5, AGENT_RUNTIME: api}}

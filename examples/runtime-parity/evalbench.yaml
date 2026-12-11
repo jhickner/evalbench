@@ -1,0 +1,9 @@
+name: Runtime parity
+defaults:
+  subject: flow
+  repeats: 3
+work:
+  keep: never
+  pass_env: [PATH, LANG]
+models:
+  - {id: flow, provider: exec, command: [python3, agents/flow.py], concurrency: 32, enabled: true, use: [subject]}

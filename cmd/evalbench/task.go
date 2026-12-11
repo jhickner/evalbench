@@ -167,6 +167,7 @@ func runTask(ctx context.Context, j job, m *ModelConfig, pace *pacer, tr *taskRu
 	}
 	u := reply.usage()
 	r.Output, r.InTok, r.OutTok, r.Status, r.Metrics = turn.Text, turn.InTok, turn.OutTok, reply.Status, reply.Metrics
+	reply.fill(&r)
 	r.Turns = 1
 	if u.Turns != nil {
 		r.Turns = *u.Turns

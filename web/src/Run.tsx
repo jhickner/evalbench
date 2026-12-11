@@ -3,6 +3,7 @@ import { api } from './api'
 import { Bar, Metric, scalesFor, useRunView, type Scales } from './Runs'
 import { Legend } from './Strip'
 import CompareCard from './Compare'
+import ArmMetricsCard, { RuntimeTag } from './ArmMetrics'
 import RunnersWindow, { RunnersToggle } from './RunnersWindow'
 import { heatRamp, heatScale, passHeat, passRamp } from './heat'
 import { barParts, cellKey, checkTally, clock, dur, errNote, graded, money, outcome, parseAt, perRep, pct, totalCost, weighed, when, type Cell, type CheckRow, type LiveModel, type RunView } from './stats'
@@ -18,6 +19,7 @@ function VariantsCard({ v, sc }: { v: RunView; sc: Scales }) {
   const vs = v.variants
   const rows = v.order.map((n) => vs.find((x) => x.name === n)!)
   const descs = Object.fromEntries((v.run.arms ?? []).map((a) => [a.name, a.description ?? '']))
+  const rts = Object.fromEntries((v.run.arms ?? []).map((a) => [a.name, a.runtime ?? '']))
   return (
     <div className="card runs">
       <div className="card-h">
@@ -40,6 +42,7 @@ function VariantsCard({ v, sc }: { v: RunView; sc: Scales }) {
             <div className="r-name">
               <div className="r-t">
                 {x.name}
+                {rts[x.name] && rts[x.name].split(' + ').map((t) => <RuntimeTag key={t} rt={t} />)}
                 {descs[x.name] && <span className="r-d" title={descs[x.name]}>{descs[x.name]}</span>}
               </div>
               {v.live && (
@@ -604,6 +607,7 @@ export default function RunPage({ exp, id, query }: { exp: string; id: number; q
       <ProgressCard v={v} runners={v.runners || def.concurrency * nv} desc={desc} setLimit={v.live && !query.get('stress') ? (m, n) => api.concurrency(p, s, exp, m, n) : undefined} />
       <VariantsCard v={v} sc={sc} />
       <CompareCard v={v} />
+      <ArmMetricsCard v={v} />
       {v.live && <LatestCard v={v} desc={desc} />}
       <Matrix v={v} onCell={(vn, key) => go(link('p', p, 's', s, 'runs', exp, id, vn, ...key.split('/')) + (query.get('stress') ? `?stress=${query.get('stress')}` : ''))} />
     </div>

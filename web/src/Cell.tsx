@@ -6,6 +6,7 @@ import { bytes, FilesPane, filesCount, type Setup } from './Files'
 import { Fold, TraceView, callSummary } from './Trace'
 import { RefAlert, RefRow, refExtra, useRepReference } from './Reference'
 import { useRunView } from './Runs'
+import { RuntimeTag } from './ArmMetrics'
 import { cellKey, dur, errNote, graded, grades, money, outcome, retriesOf, type Cell } from './stats'
 import { render } from './testsetup'
 import { realSrc } from './SetupTabs'
@@ -248,10 +249,13 @@ function RepPane({ exp, r, input, tab, onTab, setup, fileSel, onFile, switcher, 
           <h2>
             Rep {r.rep + 1} <span className={v === 'error' ? 'err' : v}>{v === 'error' ? errNote(r) : v}</span>
           </h2>
+          <RuntimeTag rt={r.runtime} />
           {switcher}
         </div>
         <span className="mono muted">
           {dur(r.latency_ms)} · {money(r.cost_usd)} · {r.turns} turn{r.turns === 1 ? '' : 's'}{callSummary(r.tool_call_count ?? 0, r.mcp_call_count ?? 0) && ` · ${callSummary(r.tool_call_count ?? 0, r.mcp_call_count ?? 0)}`}
+          {!!r.peak_rss_mb && ` · ${Math.round(r.peak_rss_mb)} MB peak`}
+          {!!r.concurrency && ` · concurrency ${r.concurrency}`}
           {retriesOf(r).length > 0 && ` · try ${retriesOf(r).length + 1}`}
         </span>
       </div>

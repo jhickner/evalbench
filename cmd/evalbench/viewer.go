@@ -391,7 +391,7 @@ func parseClaudeTrace(t *Transcript, b []byte) {
 	tools := map[string]*TraceTool{}
 	usage := map[string]claudeUsage{}
 	var order []string
-	var final *claudeEvent
+	var finals []claudeEvent
 	turn, last := 0, ""
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
@@ -418,10 +418,14 @@ func parseClaudeTrace(t *Transcript, b []byte) {
 				t.Model = m.Model
 			}
 			if m.Usage != nil {
-				if _, ok := usage[m.ID]; !ok {
-					order = append(order, m.ID)
+				key := m.ID
+				if key == "" {
+					key = fmt.Sprintf("#%d", turn)
 				}
-				usage[m.ID] = *m.Usage
+				if _, ok := usage[key]; !ok {
+					order = append(order, key)
+				}
+				usage[key] = *m.Usage
 			}
 			for _, bl := range blocks(m.Content) {
 				switch bl.Type {
@@ -458,8 +462,7 @@ func parseClaudeTrace(t *Transcript, b []byte) {
 				}
 			}
 		case "result":
-			e := ev
-			final = &e
+			finals = append(finals, ev)
 		}
 	}
 	t.Turns = turn
@@ -467,12 +470,30 @@ func parseClaudeTrace(t *Transcript, b []byte) {
 		t.InTok += usage[id].in()
 		t.OutTok += usage[id].Output
 	}
-	if final != nil {
-		t.Turns = max(t.Turns, final.NumTurns)
-		t.CostUSD, t.DurationMS, t.Subtype, t.IsError, t.Final = final.Cost, final.DurationMS, final.Subtype, final.IsError, final.Result
-		if final.Usage != nil {
-			t.InTok, t.OutTok = final.Usage.in(), final.Usage.Output
+	if len(finals) == 0 {
+		return
+	}
+	var turns int
+	var in, out int64
+	used := false
+	for _, f := range finals {
+		turns += f.NumTurns
+		t.CostUSD += f.Cost
+		t.DurationMS += f.DurationMS
+		if f.IsError && !t.IsError {
+			t.IsError, t.Subtype = true, f.Subtype
 		}
+		if f.Usage != nil {
+			in, out, used = in+f.Usage.in(), out+f.Usage.Output, true
+		}
+	}
+	end := finals[len(finals)-1]
+	t.Turns, t.Final = max(t.Turns, turns), end.Result
+	if !t.IsError {
+		t.Subtype = end.Subtype
+	}
+	if used {
+		t.InTok, t.OutTok = in, out
 	}
 }
 

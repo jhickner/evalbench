@@ -54,6 +54,7 @@ type Turn struct {
 	OutTok int64
 	Cost   *float64 // reported by the target; otherwise derived from the model price
 	Turns  int
+	reply  *targetReply
 }
 
 // Conv holds provider-native history so replayed turns (thinking blocks etc.) stay byte-identical.
@@ -487,6 +488,16 @@ type targetReply struct {
 	Trace     string             `json:"trace"`
 	Error     string             `json:"error"`
 	Agent     map[string]any     `json:"agent,omitempty"`
+	Runtime   string             `json:"agent_runtime,omitempty"`
+	PeakRSSMB float64            `json:"peak_rss_mb,omitempty"`
+	Running   int                `json:"concurrency,omitempty"`
+}
+
+func (r *targetReply) fill(res *Result) {
+	res.Runtime, res.PeakRSSMB = strings.ToLower(strings.TrimSpace(r.Runtime)), r.PeakRSSMB
+	if r.Running > 0 {
+		res.Concurrency = r.Running
+	}
 }
 
 func (r *targetReply) usage() Usage {
@@ -512,6 +523,7 @@ func (r *targetReply) turn() Turn {
 	if u.Turns != nil {
 		t.Turns = *u.Turns
 	}
+	t.reply = r
 	return t
 }
 

@@ -517,11 +517,13 @@ func run(ctx context.Context, e *Experiment, opts RunOpts) error {
 		}
 	}()
 
+	fl := &flight{peaks: map[*int]struct{}{}}
 	exec := func(j job, id int) {
 		var r Result
 		if j.prev != nil {
 			r = regradeJob(withProgress(ctx, lv, id), j, g, tr)
 		} else {
+			peak := fl.enter()
 			pctx := withProgress(ctx, lv, id)
 			var tries []Try
 			if old, ok := have[repKey{j.v.Hash, j.k.Hash, j.rep}]; ok && opts.Retry > 0 && old.Error != "" {
@@ -554,6 +556,7 @@ func run(ctx context.Context, e *Experiment, opts RunOpts) error {
 				lv.retried(j.v.Name, r.CostUSD)
 			}
 			r.Tries, r.Retries = len(tries)+1, tries
+			r.Concurrency = cmp.Or(r.Concurrency, fl.leave(peak))
 		}
 		r.RunID = runID
 		if ctx.Err() != nil {
@@ -649,6 +652,32 @@ func failDetail(grades string) string {
 		}
 	}
 	return "fail"
+}
+
+type flight struct {
+	mu    sync.Mutex
+	cur   int
+	peaks map[*int]struct{}
+}
+
+func (f *flight) enter() *int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cur++
+	p := new(int)
+	f.peaks[p] = struct{}{}
+	for q := range f.peaks {
+		*q = max(*q, f.cur)
+	}
+	return p
+}
+
+func (f *flight) leave(p *int) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cur--
+	delete(f.peaks, p)
+	return *p
 }
 
 type limiter struct {
@@ -754,6 +783,14 @@ func runJob(ctx context.Context, j job, p Provider, m *ModelConfig, pace *pacer,
 		r.Turns, r.InTok, r.OutTok, r.Output, r.CostUSD = max(turn.Turns, 1), turn.InTok, turn.OutTok, turn.Text, m.cost(turn.InTok, turn.OutTok)
 		if turn.Cost != nil {
 			r.CostUSD = *turn.Cost
+		}
+		r.ToolCallCount = len(turn.Calls)
+		if rep := turn.reply; rep != nil {
+			u := rep.usage()
+			r.Status, r.Metrics = rep.Status, rep.Metrics
+			r.ToolCallCount = cmp.Or(u.ToolCalls, r.ToolCallCount)
+			r.MCPCallCount = u.MCPCalls
+			rep.fill(&r)
 		}
 		trb, _ := json.Marshal(tr)
 		cl, _ := json.Marshal(turn.Calls)

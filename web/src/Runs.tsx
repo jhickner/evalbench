@@ -15,6 +15,7 @@ import {
   passFloor,
   pct,
   rank,
+  runtimeList,
   runView,
   summaryStats,
   TIME_STEPS,
@@ -26,6 +27,7 @@ import {
   type VStat,
 } from './stats'
 import { Header, link, Loading, useSuite } from './ui'
+import { RuntimeTag } from './ArmMetrics'
 import { caseTitle } from './yamlx'
 
 export function stressDetail(d: RunDetail, spec: string): RunDetail {
@@ -252,6 +254,9 @@ function RunRow({ r, sc, view, href }: { r: RunSummary & { exp: string }; sc: Sc
       <div className="r-name">
         <div className="r-t">
           <span className="r-l">{r.label || r.exp}</span>
+          {runtimeList((r.arms ?? []).map((a) => a.runtime)).map((t) => (
+            <RuntimeTag key={t} rt={t} />
+          ))}
           {live && (
             <span className="badge run">
               <i />

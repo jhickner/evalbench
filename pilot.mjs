@@ -876,6 +876,104 @@ print(json.dumps({"pass": all(c["pass"] for c in checks), "checks": checks}))
       rmSync(ws, { recursive: true, force: true });
     }
   },
+  async runtime() {
+    const G = "runtime";
+    const ws = mkdtempSync(join(tmpdir(), "eb-runtime-"));
+    const proj = join(ws, "rp");
+    cpSync(join(ROOT, "examples/runtime-parity"), proj, { recursive: true });
+    const xp = "suites/triage/experiments/parity.yaml";
+    let srv;
+    const keep = BASE;
+    try {
+      await execP(EB, ["run", xp], { cwd: proj, maxBuffer: 1 << 24 });
+      const [rep, runRep, js] = await Promise.all([
+        execP(EB, ["report", xp], { cwd: proj }).then(r => r.stdout),
+        execP(EB, ["report", "-run", "1", xp], { cwd: proj }).then(r => r.stdout),
+        execP(EB, ["report", "-json", xp], { cwd: proj }).then(r => JSON.parse(r.stdout)),
+      ]);
+      for (const [name, out] of [["report", rep], ["report -run", runRep]]) {
+        const lines = out.split("\n");
+        const agent = a => lines.find(l => l.startsWith(a.padEnd(10) + " runtime "));
+        check(G, `${name} prints runtime, calls, turns, memory, concurrency per arm`, [["kb", "cli"], ["kb-api", "api"]].every(([a, rt]) => /^\S+\s+runtime (\S+) · tool calls [\d.]+\/rep · turns [\d.]+\/rep · peak memory \d+ MB\/rep \(max \d+ MB\) · concurrency \d+$/.test(agent(a) ?? "") && agent(a).includes(`runtime ${rt} `)), [agent("kb"), agent("kb-api")].join(" | "));
+        check(G, `${name} prints the four metrics with counts`, ["cause_type", "cause_type_top3", "specific_cause", "team"].every(m => new RegExp(`${m} [\\d.]+ \\(\\d+/${m.startsWith("cause_type") ? 12 : 18}\\)`).test(out)), lines.filter(l => l.includes("cause_type")).join(" | "));
+      }
+      const jv = Object.fromEntries(js.variants.map(v => [v.name, v]));
+      check(G, "report -json carries runtime, memory, concurrency, tool calls, metric counts", jv.kb?.runtime === "cli" && jv["kb-api"]?.runtime === "api" && js.variants.every(v => v.peak_rss_mb > 0 && v.peak_rss_max_mb >= v.peak_rss_mb && v.concurrency > 1 && v.tool_calls === 6 && v.metric_n.cause_type === 12 && v.metric_n.team === 18), JSON.stringify(js.variants.map(v => [v.name, v.runtime, v.peak_rss_mb?.toFixed(0), v.concurrency, v.tool_calls, v.metric_n])));
+      srv = await ownServer(ws);
+      BASE = srv.base;
+      const E = `${BASE}/api/p/rp/suites/triage/experiments/parity`;
+      const run = (await (await fetch(`${E}/runs`)).json())[0];
+      const arms = Object.fromEntries(run.arms.map(a => [a.name, a]));
+      check(G, "run summary arms carry runtime and agent stats", arms.kb?.runtime === "cli" && arms["kb-api"]?.runtime === "api" && run.arms.every(a => a.tool_calls === 6 * (a.jobs - a.errors) && a.peak_rss_mb > 0 && a.concurrency > 1), JSON.stringify(run.arms.map(a => [a.name, a.runtime, a.tool_calls, a.peak_rss_mb?.toFixed(0), a.concurrency])));
+      check(G, "api arm uses less memory per run", arms["kb-api"].peak_rss_max_mb < arms.kb.peak_rss_mb, `${arms["kb-api"].peak_rss_max_mb} < ${arms.kb.peak_rss_mb}`);
+      const rd = await (await fetch(`${E}/runs/${run.id}`)).json();
+      check(G, "run detail arms carry metric means and counts", rd.run.arms.every(a => a.metric_n?.cause_type === 12 && a.metric_n?.specific_cause === 18 && a.metrics.team >= 0 && a.metrics.team <= 1), JSON.stringify(rd.run.arms.map(a => a.metric_n)));
+      check(G, "every result records runtime, memory and concurrency", rd.results.every(r => r.runtime === (r.arm === "kb-api" ? "api" : "cli") && r.peak_rss_mb > 0 && r.concurrency > 1), `${rd.results.length} results`);
+      for (const rt of ["cli", "api"]) {
+        const r = rd.results.find(x => x.runtime === rt && !x.error);
+        const tr = await (await fetch(`${E}/runs/${run.id}/results/${r.variant_hash}/${r.case_hash}/${r.rep}/transcript`)).json();
+        const tools = (tr.events ?? []).filter(e => e.tool);
+        check(G, `${rt} stream-json trace parses: turns, calls, results, cost over both agents`, tr.source === "trace" && tr.turns === r.turns && tools.length === 6 && tools.every(e => e.tool.done && e.tool.result) && tools.filter(e => e.tool.name.startsWith("mcp__gateway__")).length === 4 && Math.abs(tr.cost_usd - r.cost_usd) < 1e-4 && tr.in_tok > 0, JSON.stringify({ src: tr.source, turns: tr.turns, want: r.turns, tools: tools.length, cost: tr.cost_usd, rc: r.cost_usd, in: tr.in_tok }));
+      }
+      const hash = `/p/rp/s/triage/runs/parity/${run.id}`;
+      const apiRes = rd.results.find(x => x.runtime === "api" && !x.error);
+      const cell = `${hash}/kb-api/${apiRes.test}/${apiRes.case_id}`;
+      const ready = `document.querySelectorAll('.vrow').length === 2 && document.querySelectorAll('.am-r[data-v]').length === 2`;
+      const state = `(() => { const c = document.querySelector('.am'), sc = c.querySelector('.am-scroll'), cr = c.getBoundingClientRect(); return {
+        vtags: [...document.querySelectorAll('.vrow')].map(r => [r.querySelector('.r-t').firstChild.textContent, [...r.querySelectorAll('.rt-tag')].map(t => t.textContent).join()]),
+        heads: [...c.querySelectorAll('.am-th [role=columnheader]')].map(h => h.textContent),
+        rows: [...c.querySelectorAll('.am-r[data-v]')].map(r => ({ v: r.dataset.v, cells: Object.fromEntries([...r.querySelectorAll('.am-c')].map(x => [x.dataset.k, x.textContent])) })),
+        order: [...c.querySelectorAll('.am-r[data-v]')].map(r => r.dataset.v).join() === [...document.querySelectorAll('.vrow')].map(r => r.querySelector('.r-t').firstChild.textContent).join(),
+        prev: c.previousElementSibling?.querySelector('h2')?.textContent,
+        fit: sc.getBoundingClientRect().right <= cr.right + 0.5,
+        scrolls: sc.scrollWidth > sc.clientWidth + 1,
+        sticky: getComputedStyle(c.querySelector('.am-r[data-v] .am-n')).position === 'sticky',
+        overflow: document.scrollingElement.scrollWidth - innerWidth,
+        clipped: [...c.querySelectorAll('.am-c b')].filter(b => b.scrollWidth > b.clientWidth + 1).length,
+      }; })()`;
+      const want = Object.fromEntries(rd.run.arms.map(a => [a.name, a]));
+      await Promise.all([[1440, 900], [768, 1024], [390, 844]].map(async ([w, h]) => {
+        const t = await tab();
+        await t.viewport(w, h);
+        await t.goto(`/p/rp/s/triage/runs`, `document.querySelectorAll('.rrow:not(.rhead)').length === 1`);
+        const rtags = await t.ev(`[...document.querySelectorAll('.rrow:not(.rhead) .rt-tag')].map(x => x.textContent).join()`);
+        check(G, `${t.size} runs list shows both runtimes`, rtags === "api,cli", rtags);
+        const o1 = await t.ev(`document.scrollingElement.scrollWidth - innerWidth`);
+        check(G, `${t.size} runs list no horizontal overflow`, o1 <= 0, `overflow ${o1}px`);
+        await t.goto(hash, ready);
+        const s = await t.ev(state);
+        check(G, `${t.size} variant rows tagged with runtime`, s.vtags.every(([n, rt]) => rt === (n === "kb-api" ? "api" : "cli")), JSON.stringify(s.vtags));
+        check(G, `${t.size} arm metrics columns`, s.heads.join() === "Variant,Runtime,Tool calls / rep,Turns / rep,Peak memory / rep,Max memory,Concurrency,cause_type,cause_type_top3,specific_cause,team", s.heads.join());
+        check(G, `${t.size} arm metrics rows follow variant order, below compare`, s.order && s.prev === "Best vs others", s.prev);
+        const bad = s.rows.filter(r => { const a = want[r.v]; const ok = r.cells.runtime === a.runtime && r.cells.calls === (a.tool_calls / (a.jobs - a.errors)).toFixed(1) && r.cells.turns === (a.turns / (a.jobs - a.errors)).toFixed(1) && r.cells.rss === `${Math.round(a.peak_rss_mb)} MB` && r.cells.rssmax === `${Math.round(a.peak_rss_max_mb)} MB` && r.cells.conc === String(a.concurrency); return !ok || ["cause_type", "cause_type_top3", "specific_cause", "team"].some(m => r.cells["m:" + m] !== `${Math.round(a.metrics[m] * 100)}%${Math.round(a.metrics[m] * a.metric_n[m])}/${a.metric_n[m]}`); });
+        check(G, `${t.size} arm metrics values match the run`, s.rows.length === 2 && bad.length === 0, JSON.stringify(bad.length ? bad[0] : s.rows[0]?.cells));
+        check(G, `${t.size} arm metrics fit card, no page overflow`, s.fit && s.overflow <= 0 && s.clipped === 0 && s.sticky && (w > 1200 ? !s.scrolls : w > 600 || s.scrolls), JSON.stringify({ fit: s.fit, overflow: s.overflow, clipped: s.clipped, scrolls: s.scrolls }));
+        await t.ev(`document.querySelector('.am').scrollIntoView()`);
+        await t.shot("arm-metrics");
+        await t.goto(`/p/rp/s/triage/runs`, `document.querySelectorAll('.rrow:not(.rhead)').length === 1`);
+        await t.goto(hash + "?stress=18x3", `document.querySelectorAll('.am-r[data-v]').length === 18`);
+        const z = await t.ev(state);
+        const sc = await t.ev(`(() => { const s = document.querySelector('.am-scroll'); return { v: s.scrollHeight > s.clientHeight + 1, head: getComputedStyle(document.querySelector('.am-th')).position } })()`);
+        check(G, `${t.size} 18 variants: rows scroll inside the card under a sticky header`, z.rows.length === 18 && sc.v && sc.head === "sticky" && z.overflow <= 0, JSON.stringify({ ...sc, overflow: z.overflow }));
+        await t.goto(cell, `!!document.querySelector('.rep-h')`);
+        await t.waitFor(`!!document.querySelector('.rep-ht .rt-tag')`);
+        const rh = await t.ev(`({ tag: document.querySelector('.rep-ht .rt-tag').textContent, line: document.querySelector('.rep-h > .mono').textContent })`);
+        check(G, `${t.size} rep header shows runtime, peak memory, concurrency`, rh.tag === "api" && /\d+ MB peak/.test(rh.line) && /concurrency \d+/.test(rh.line), JSON.stringify(rh));
+        await t.goto(`${cell}?tab=trace`, `document.querySelectorAll('.trc-turn').length >= 6`);
+        const ts = await t.ev(`document.querySelector('.trc-sum').textContent`);
+        check(G, `${t.size} api trace renders turns and tool calls`, /^6 turns · 6 tool calls/.test(ts), ts);
+        const o2 = await t.ev(`document.scrollingElement.scrollWidth - innerWidth`);
+        check(G, `${t.size} cell page no horizontal overflow`, o2 <= 0, `overflow ${o2}px`);
+        await t.shot("runtime-trace");
+        check(G, `${t.size} no console errors`, t.errors.length === 0, t.errors.slice(0, 2).join(" | "));
+        t.close();
+      }));
+    } finally {
+      BASE = keep;
+      srv?.kill();
+      rmSync(ws, { recursive: true, force: true });
+    }
+  },
   async shots() {
     const G = "shots";
     const dest = arg("shots-out", join(ROOT, "docs/screenshots"));

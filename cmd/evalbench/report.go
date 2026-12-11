@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -31,11 +32,14 @@ type VariantReport struct {
 	Fails      map[string]int     `json:"fails"`
 	Score      float64            `json:"score"`   // mean case score
 	Metrics    map[string]float64 `json:"metrics"` // mean score per named metric
-	Stale      int                `json:"stale"`   // results whose grades predate the current graders and need an LLM judge to regrade
+	MetricN    map[string]int     `json:"metric_n"`
+	ToolCalls  float64            `json:"tool_calls"`
+	Stale      int                `json:"stale"` // results whose grades predate the current graders and need an LLM judge to regrade
 	Changed    int                `json:"changed"`
 	Mixed      int                `json:"mixed"`
 	RanHashes  []string           `json:"ran_hashes,omitempty"`
 	Hash       string             `json:"hash"`
+	AgentStat
 	Outcomes
 }
 
@@ -141,6 +145,9 @@ func buildReport(e *Experiment, opts RunOpts) (*Report, error) {
 		var turns int
 		var lat []int64
 		var score float64
+		var calls int
+		var rss []float64
+		var rts []string
 		metricN := map[string]int{}
 		acc := newOutcomeAcc()
 		tallies[v.Name] = map[int]caseTally{}
@@ -188,6 +195,14 @@ func buildReport(e *Experiment, opts RunOpts) (*Report, error) {
 				}
 				vr.Done++
 				score += res.Score
+				calls += res.ToolCallCount
+				if res.PeakRSSMB > 0 {
+					rss = append(rss, res.PeakRSSMB)
+				}
+				if res.Runtime != "" {
+					rts = append(rts, res.Runtime)
+				}
+				vr.Concurrency = max(vr.Concurrency, res.Concurrency)
 				t.ok++
 				in += res.InTok
 				out += res.OutTok
@@ -200,24 +215,12 @@ func buildReport(e *Experiment, opts RunOpts) (*Report, error) {
 				acc.add(c.Test+"/"+c.ID, res.Pass, false, res.TimedOut, res.LatencyMS, res.CostUSD, res.Labels)
 				var gs []Grade
 				json.Unmarshal([]byte(res.Grades), &gs)
-				named := maps.Clone(res.Metrics)
 				for _, g := range gs {
 					if !g.Pass {
 						vr.Fails[strings.TrimSpace(g.Type+" "+g.Path)]++
 					}
-					if g.Metric != "" {
-						vr.Metrics[g.Metric] += g.Score
-						metricN[g.Metric]++
-					}
-					if named == nil {
-						named = map[string]float64{}
-					}
-					maps.Copy(named, g.Metrics)
 				}
-				for k, x := range named {
-					vr.Metrics[k] += x
-					metricN[k]++
-				}
+				addMetrics(vr.Metrics, metricN, res.Metrics, gs)
 			}
 			if t.ok+t.errored > 0 {
 				tallies[v.Name][i] = t
@@ -227,12 +230,19 @@ func buildReport(e *Experiment, opts RunOpts) (*Report, error) {
 		if vr.Done > 0 {
 			vr.InPerCase, vr.OutPerCase = in/int64(vr.Done), out/int64(vr.Done)
 			vr.Turns = float64(turns) / float64(vr.Done)
+			vr.ToolCalls = float64(calls) / float64(vr.Done)
 			vr.Score = score / float64(vr.Done)
 			slices.Sort(lat)
 			vr.P50MS = lat[len(lat)/2]
 		}
 		for k, n := range metricN {
 			vr.Metrics[k] /= float64(n)
+		}
+		vr.MetricN = metricN
+		vr.Runtime = runtimes(strings.Join(rts, ","))
+		for _, x := range rss {
+			vr.PeakRSSMB += x / float64(len(rss))
+			vr.PeakRSSMax = max(vr.PeakRSSMax, x)
 		}
 		vr.Outcomes = acc.done(e.k())
 		rep.Variants = append(rep.Variants, vr)
@@ -344,6 +354,73 @@ func outcomeHeads(k int) []any {
 	return []any{"RATE", "95% CI", fmt.Sprintf("PASS@%d", k), fmt.Sprintf("PASS^%d", k), "TIME/REP", "TIME/PASS", "$/REP", "$/PASS", "TMO"}
 }
 
+func addMetrics(sum map[string]float64, n map[string]int, metrics map[string]float64, gs []Grade) {
+	named := maps.Clone(metrics)
+	for _, g := range gs {
+		if g.Metric != "" {
+			sum[g.Metric] += g.Score
+			n[g.Metric]++
+		}
+		if named == nil {
+			named = map[string]float64{}
+		}
+		maps.Copy(named, g.Metrics)
+	}
+	for k, x := range named {
+		sum[k] += x
+		n[k]++
+	}
+}
+
+func armMetrics(d *RunDetail) {
+	idx := map[string]int{}
+	for i := range d.Run.Arms {
+		a := &d.Run.Arms[i]
+		a.Metrics, a.MetricN = map[string]float64{}, map[string]int{}
+		idx[a.Name] = i
+	}
+	for _, r := range d.Results {
+		i, ok := idx[r.Arm]
+		if !ok || r.Error != "" {
+			continue
+		}
+		var gs []Grade
+		json.Unmarshal([]byte(r.Grades), &gs)
+		addMetrics(d.Run.Arms[i].Metrics, d.Run.Arms[i].MetricN, r.Metrics, gs)
+	}
+	for i := range d.Run.Arms {
+		a := &d.Run.Arms[i]
+		for k, n := range a.MetricN {
+			a.Metrics[k] /= float64(n)
+		}
+	}
+}
+
+func metricText(k string, mean float64, n int) string {
+	sum := mean * float64(n)
+	if math.Abs(sum-math.Round(sum)) < 1e-6 {
+		return fmt.Sprintf("%s %.3f (%d/%d)", k, mean, int(math.Round(sum)), n)
+	}
+	return fmt.Sprintf("%s %.3f (%.2f/%d)", k, mean, sum, n)
+}
+
+func agentLine(name string, a AgentStat, calls, turns float64, done bool) {
+	if !done {
+		return
+	}
+	parts := []string{fmt.Sprintf("tool calls %.1f/rep", calls), fmt.Sprintf("turns %.1f/rep", turns)}
+	if a.Runtime != "" {
+		parts = append([]string{"runtime " + a.Runtime}, parts...)
+	}
+	if a.PeakRSSMB > 0 {
+		parts = append(parts, fmt.Sprintf("peak memory %.0f MB/rep (max %.0f MB)", a.PeakRSSMB, a.PeakRSSMax))
+	}
+	if a.Concurrency > 0 {
+		parts = append(parts, fmt.Sprintf("concurrency %d", a.Concurrency))
+	}
+	fmt.Printf("%-10s %s\n", name, strings.Join(parts, " · "))
+}
+
 func labelLine(name string, labels map[string]int) {
 	if len(labels) == 0 {
 		return
@@ -397,6 +474,17 @@ func printRunReport(e *Experiment, id int64, asJSON bool, baseline int64, outs [
 	}
 	for _, a := range sum.Arms {
 		labelLine(a.Name, a.Labels)
+	}
+	for _, a := range sum.Arms {
+		ok := a.Jobs - a.Errors
+		agentLine(a.Name, a.AgentStat, float64(a.ToolCalls)/float64(max(ok, 1)), float64(a.Turns)/float64(max(ok, 1)), ok > 0)
+		var ms []string
+		for _, k := range slices.Sorted(maps.Keys(a.Metrics)) {
+			ms = append(ms, metricText(k, a.Metrics[k], a.MetricN[k]))
+		}
+		if len(ms) > 0 {
+			fmt.Printf("%-10s %s\n", a.Name, strings.Join(ms, " · "))
+		}
 	}
 	printCheck(c)
 	return nil
@@ -478,9 +566,10 @@ func printReport(e *Experiment, opts RunOpts, asJSON bool) error {
 		labelLine(v.Name, v.Labels)
 	}
 	for _, v := range r.Variants {
+		agentLine(v.Name, v.AgentStat, v.ToolCalls, v.Turns, v.Done > 0)
 		var ms []string
 		for _, k := range slices.Sorted(maps.Keys(v.Metrics)) {
-			ms = append(ms, fmt.Sprintf("%s %.3f", k, v.Metrics[k]))
+			ms = append(ms, metricText(k, v.Metrics[k], v.MetricN[k]))
 		}
 		if len(ms) > 0 {
 			fmt.Printf("%-10s score %.3f · %s\n", v.Name, v.Score, strings.Join(ms, " · "))
@@ -616,8 +705,10 @@ func show(e *Experiment, variant, test, id string) error {
 type RunArmSummary struct {
 	RunArm
 	ArmStat
-	Priced      bool   `json:"priced"`
-	Description string `json:"description,omitempty"`
+	Priced      bool               `json:"priced"`
+	Description string             `json:"description,omitempty"`
+	Metrics     map[string]float64 `json:"metrics,omitempty"`
+	MetricN     map[string]int     `json:"metric_n,omitempty"`
 }
 
 type RunSummary struct {
@@ -724,6 +815,7 @@ func runCheck(e *Experiment, id, explicit int64) (*RunDetail, Check, error) {
 		}
 	}
 	d.Compares = runCompares(d, base)
+	armMetrics(d)
 	return d, checkRun(d, base), nil
 }
 

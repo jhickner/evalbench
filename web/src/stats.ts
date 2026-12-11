@@ -374,3 +374,45 @@ export function checkTally(c: Cell, reps = 0): CheckTally {
 export function weighed(x: number, whole: boolean) {
   return whole ? String(Math.round(x)) : String(+x.toFixed(2))
 }
+
+export type ArmMetric = { sum: number; n: number }
+export type ArmRow = { name: string; runtime: string; graded: number; calls: number; turns: number; rss: number; rssN: number; rssMax: number; conc: number; metrics: Record<string, ArmMetric> }
+
+export function runtimeList(xs: (string | undefined)[]) {
+  return [...new Set(xs.flatMap((x) => (x ?? '').split('+').map((y) => y.trim())).filter(Boolean))].sort()
+}
+
+export function armRows(v: RunView): ArmRow[] {
+  return v.order.map((name) => {
+    const row: ArmRow = { name, runtime: '', graded: 0, calls: 0, turns: 0, rss: 0, rssN: 0, rssMax: 0, conc: 0, metrics: {} }
+    const rts: string[] = []
+    const add = (k: string, x: number) => {
+      const m = (row.metrics[k] ??= { sum: 0, n: 0 })
+      m.sum += x
+      m.n++
+    }
+    for (const c of v.cases) {
+      for (const r of v.cells.get(cellKey(name, c.key))?.reps ?? []) {
+        if (r.runtime) rts.push(r.runtime)
+        if (r.peak_rss_mb) {
+          row.rss += r.peak_rss_mb
+          row.rssN++
+          row.rssMax = Math.max(row.rssMax, r.peak_rss_mb)
+        }
+        row.conc = Math.max(row.conc, r.concurrency ?? 0)
+        if (isError(r)) continue
+        row.graded++
+        row.calls += r.tool_call_count ?? 0
+        row.turns += r.turns
+        const named: Record<string, number> = { ...(r.metrics ?? {}) }
+        for (const g of grades(r)) {
+          if (g.metric) add(g.metric, g.score)
+          Object.assign(named, g.metrics ?? {})
+        }
+        for (const [k, x] of Object.entries(named)) add(k, x)
+      }
+    }
+    row.runtime = runtimeList(rts).join(' + ')
+    return row
+  })
+}

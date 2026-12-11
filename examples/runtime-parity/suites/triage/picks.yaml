@@ -1,0 +1,22 @@
+name: Picks
+description: Triage picks with a known cause type, specific cause and owning team.
+prompt: "Triage ticket {{ticket}}: {{title}}"
+workdir:
+  artifacts: [answer.json]
+assert:
+  - type: script
+    value: file://graders/grade.py
+    timeout: 30
+cases:
+  - id: t-101
+    vars: {ticket: T-101, title: Shader cache corrupts after driver update, cause_type: driver, cause: shader cache invalidation, team: graphics-driver}
+  - id: t-102
+    vars: {ticket: T-102, title: Frame pacing stutter on variable refresh displays, cause_type: firmware, cause: vrr timing window, team: display}
+  - id: t-103
+    vars: {ticket: T-103, title: Crash on alt-tab in fullscreen exclusive mode, cause_type: application, cause: swapchain recreation race, team: isv-support}
+  - id: t-104
+    vars: {ticket: T-104, title: Texture flicker with upscaler enabled, cause: motion vector precision, team: graphics-driver}
+  - id: t-105
+    vars: {ticket: T-105, title: Audio crackle under GPU load, cause_type: platform, cause: interrupt latency, team: platform}
+  - id: t-106
+    vars: {ticket: T-106, title: Long load times on first launch, cause: pipeline compile on first use, team: isv-support}

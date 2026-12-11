@@ -10,6 +10,8 @@ export type RunVariant = {
   latency_ms: number; latency_all: number; mean_ms?: number; p50_ms: number
   cost_usd: number; cost_all: number; priced: boolean
   k?: number; timeouts?: number; cost_per_pass?: number; labels?: Record<string, number>
+  tool_calls?: number; runtime?: string; peak_rss_mb?: number; peak_rss_max_mb?: number; concurrency?: number
+  metrics?: Record<string, number>; metric_n?: Record<string, number>
 }
 export type RunSummary = {
   id: number; experiment: string; started: string; finished: string; status: 'running' | 'done' | 'stopped'
@@ -26,11 +28,12 @@ export type RunResult = {
   at?: string; timed_out?: boolean; status?: string; labels?: string[]; subject_ms?: number; tool_call_count?: number; mcp_call_count?: number
   setup_ms?: number; capture_ms?: number; check_ms?: number; src?: ResultKey; grader_hash?: string
   tries?: number; retries?: Try[]
+  runtime?: string; peak_rss_mb?: number; concurrency?: number; metrics?: Record<string, number>
 }
 export type RunDetail = { run: RunSummary; results: RunResult[]; descriptions: Record<string, string>; graders?: Record<string, string> }
 export type CheckResult = { name: string; pass: boolean; detail?: string; score?: number; weight?: number }
 export type Grade = { type: string; path?: string; metric?: string; pass: boolean; score: number; weight: number; detail?: string; checks?: CheckResult[]; labels?: string[]; metrics?: Record<string, number> }
-export type ResultRow = RunResult & { transcript?: string; metrics?: Record<string, number>; job_dir?: string; exit_code?: number }
+export type ResultRow = RunResult & { transcript?: string; job_dir?: string; exit_code?: number }
 export type FileEntry = { path: string; status: string; size: number; sha256?: string; mode?: number; binary?: boolean; link?: string }
 export type ResultView = { result: ResultRow; arm: string; description: string; attachments: Record<string, FileEntry[] | null> | null; stored: boolean }
 export type FileView = { kind: string; path: string; status: string; size: number; binary: boolean; truncated: boolean; link?: string; text: string; lines?: number; sha256?: string; hex?: string; type?: string }
