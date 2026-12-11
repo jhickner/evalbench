@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api'
 import { Bar, Metric, scalesFor, useRunView, type Scales } from './Runs'
 import { Legend } from './Strip'
+import CompareCard from './Compare'
 import RunnersWindow, { RunnersToggle } from './RunnersWindow'
 import { heatRamp, heatScale, passHeat, passRamp } from './heat'
 import { barParts, cellKey, checkTally, clock, dur, errNote, graded, money, outcome, parseAt, perRep, pct, totalCost, weighed, when, type Cell, type CheckRow, type LiveModel, type RunView } from './stats'
@@ -602,6 +603,7 @@ export default function RunPage({ exp, id, query }: { exp: string; id: number; q
       />
       <ProgressCard v={v} runners={v.runners || def.concurrency * nv} desc={desc} setLimit={v.live && !query.get('stress') ? (m, n) => api.concurrency(p, s, exp, m, n) : undefined} />
       <VariantsCard v={v} sc={sc} />
+      <CompareCard v={v} />
       {v.live && <LatestCard v={v} desc={desc} />}
       <Matrix v={v} onCell={(vn, key) => go(link('p', p, 's', s, 'runs', exp, id, vn, ...key.split('/')) + (query.get('stress') ? `?stress=${query.get('stress')}` : ''))} />
     </div>

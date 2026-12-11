@@ -126,7 +126,7 @@ export function wilson(k: number, n: number): [number, number] {
 }
 
 export function rank(vs: VStat[]) {
-  return [...vs].sort((a, b) => b.pass_rate - a.pass_rate || a.cost_rep - b.cost_rep || a.name.localeCompare(b.name))
+  return [...vs].sort((a, b) => b.pass_rate - a.pass_rate || a.ms_rep - b.ms_rep || a.cost_rep - b.cost_rep || a.name.localeCompare(b.name))
 }
 
 export const perRep = (x: number, n: number) => (n ? x / n : 0)
@@ -204,7 +204,7 @@ export function runView(d: RunDetail, live?: LiveInfo): RunView {
     if (c) c.running++
   }
   const variants = acc.map(({ name, total, ...t }) => vstat(name, Math.max(total, t.done + t.running), t))
-  const ranked = rank(variants.filter((v) => v.done > 0)).concat(variants.filter((v) => !v.done))
+  const ranked = rank(variants.filter((v) => v.done > 0)).reverse().concat(variants.filter((v) => !v.done))
   const total = variants.reduce((x, v) => x + v.total, 0)
   const done = all.length
   const isLive = !!live

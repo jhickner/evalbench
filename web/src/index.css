@@ -5909,3 +5909,261 @@ a.lrow.at:hover {
     width: 64px;
   }
 }
+
+.vcmp.shut {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.vcmp-h {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.vcmp-h .card-t {
+  flex-wrap: nowrap;
+}
+
+.vcmp-best {
+  font-weight: 600;
+  color: var(--color-ink) !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vcmp-x {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.vcmp-x:hover {
+  background: var(--color-subtle);
+  color: var(--color-ink);
+}
+
+.vcmp-charts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 32px;
+}
+
+.vcmp-chart {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vcmp-ch {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.vcmp-l {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vcmp-bv {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.vcmp-bars {
+  display: grid;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.vcmp-bars.dense {
+  gap: 2px;
+}
+
+.vcmp-bars.dense .vcmp-step {
+  visibility: hidden;
+}
+
+.vcmp-bars.dense .vcmp-name {
+  font-size: 10px;
+  text-overflow: clip;
+}
+
+.vcmp-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.vcmp-step {
+  height: 14px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.vcmp-track {
+  position: relative;
+  height: 72px;
+  background: var(--color-subtle);
+  border-radius: 3px;
+}
+
+.vcmp-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--faint);
+}
+
+.vcmp-bar.g {
+  background: color-mix(in srgb, var(--color-good) 70%, #fff);
+}
+
+.vcmp-bar.r {
+  background: color-mix(in srgb, var(--color-bad) 65%, #fff);
+}
+
+.vcmp-col.best .vcmp-bar {
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+
+.vcmp-name {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--color-muted);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vcmp-col.best .vcmp-name {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.vcmp-step.g,
+.vcmp-d.g {
+  color: var(--color-good);
+}
+
+.vcmp-step.r,
+.vcmp-d.r {
+  color: var(--color-bad);
+}
+
+.vcmp-step.n,
+.vcmp-d.n {
+  color: var(--color-muted);
+}
+
+.vcmp-tbl {
+  max-height: 420px;
+  overflow-y: auto;
+  border-top: 1px solid var(--color-rule);
+}
+
+.vcmp-r {
+  display: grid;
+  grid-template-columns: minmax(80px, 1.2fr) repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.vcmp-th {
+  position: sticky;
+  top: 0;
+  min-height: 32px;
+  background: #fff;
+  font-size: 12px;
+  color: var(--color-muted);
+  z-index: 1;
+}
+
+.vcmp-th span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vcmp-n {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vcmp-c {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vcmp-d {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vcmp-v {
+  font-size: 12px;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .vcmp-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vcmp-track {
+    height: 48px;
+  }
+}
+
+@media (max-width: 600px) {
+  .vcmp-r {
+    grid-template-columns: minmax(64px, 1fr) repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .vcmp-c {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .vcmp-d {
+    font-size: 12px;
+    white-space: normal;
+  }
+
+  .vcmp-v {
+    font-size: 11px;
+  }
+}

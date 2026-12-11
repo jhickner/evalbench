@@ -780,6 +780,95 @@ print(json.dumps({"pass": all(c["pass"] for c in checks), "checks": checks}))
       rmSync(ws, { recursive: true, force: true });
     }
   },
+  async compare() {
+    const G = "compare";
+    const ws = mkdtempSync(join(tmpdir(), "eb-compare-"));
+    const proj = join(ws, "demo");
+    cpSync(join(ROOT, "examples/demo"), proj, { recursive: true });
+    let srv;
+    const keep = BASE;
+    try {
+      await execP(EB, ["run", "-repeats", "1", "-label", "compare", "suites/bugfix/experiments/agents.yaml"], { cwd: proj, maxBuffer: 1 << 24 });
+      srv = await ownServer(ws);
+      BASE = srv.base;
+      const run = (await (await fetch(`${BASE}/api/p/demo/suites/bugfix/experiments/agents/runs`)).json())[0];
+      const st = run.arms.map(a => ({ name: a.name, pass: a.pass / Math.max(1, a.jobs - a.errors), ms: a.latency_all / Math.max(1, a.jobs), cost: a.cost_all / Math.max(1, a.jobs) }));
+      const want = [...st].sort((a, b) => a.pass - b.pass || b.ms - a.ms || b.cost - a.cost || b.name.localeCompare(a.name));
+      check(G, "seeded run has distinct pass rates", new Set(st.map(x => x.pass)).size >= 3, want.map(x => `${x.name}=${x.pass.toFixed(2)}`).join(" "));
+      const best = want[want.length - 1];
+      const hash = `/p/demo/s/bugfix/runs/agents/${run.id}`;
+      const ready = `document.querySelectorAll('.vrow').length === ${want.length} && !!document.querySelector('.vcmp')`;
+      const state = `(() => { const c = document.querySelector('.vcmp'), cr = c.getBoundingClientRect(); const inside = el => { const r = el.getBoundingClientRect(); return r.left >= cr.left - 0.5 && r.right <= cr.right + 0.5; }; return {
+        vrows: [...document.querySelectorAll('.vrow .r-name .r-t')].map(e => e.firstChild.textContent),
+        rates: [...document.querySelectorAll('.vrow .r-lead .r-t')].map(e => { const [p, g] = e.textContent.split('/').map(Number); return g ? p / g : 0; }),
+        prev: c.previousElementSibling?.querySelector('h2')?.textContent,
+        best: c.querySelector('.vcmp-best')?.textContent,
+        rows: [...c.querySelectorAll('.vcmp-r[data-v]')].map(r => r.dataset.v),
+        cells: [...c.querySelectorAll('.vcmp-r[data-v]')].map(r => Object.fromEntries([...r.querySelectorAll('.vcmp-c')].map(x => [x.dataset.k, [x.querySelector('.vcmp-d').textContent, x.querySelector('.vcmp-d').className.split(' ')[1]]]))),
+        charts: [...c.querySelectorAll('.vcmp-chart')].map(ch => ({ k: ch.dataset.k, cols: [...ch.querySelectorAll('.vcmp-col')].map(x => x.dataset.v), best: ch.querySelector('.vcmp-col:last-child')?.classList.contains('best'), fit: inside(ch), allIn: inside(ch.querySelector('.vcmp-col:last-child')) })),
+        tblFit: inside(c.querySelector('.vcmp-tbl')), tblScroll: c.querySelector('.vcmp-tbl').scrollHeight > c.querySelector('.vcmp-tbl').clientHeight + 1,
+        overflow: document.scrollingElement.scrollWidth - innerWidth,
+        clipped: [...c.querySelectorAll('.vcmp-d')].filter(d => d.scrollWidth > d.clientWidth + 1).length,
+      }; })()`;
+      const shotCard = async (t, name) => {
+        const b = await t.ev(`(() => { const r = document.querySelector('.vcmp').getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; })()`);
+        const prevB = await t.ev(`(() => { const r = document.querySelector('.vcmp').previousElementSibling.getBoundingClientRect(); return r.top + scrollY; })()`);
+        const r = await t.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: Math.max(0, prevB - 16), width: await t.ev("innerWidth"), height: b.y + b.h + 16 - Math.max(0, prevB - 16), scale: 1 } });
+        const f = join(OUT, `${name}-${t.size}.png`);
+        writeFileSync(f, Buffer.from(r.data, "base64"));
+        check(G, `${t.size} ${name} screenshot`, true, f);
+      };
+      await Promise.all([[1440, 900], [768, 1024], [390, 844]].map(async ([w, h]) => {
+        const t = await tab();
+        await t.viewport(w, h);
+        await t.goto(hash, ready);
+        const s = await t.ev(state);
+        check(G, `${t.size} variants ordered worst to best`, s.vrows.join() === want.map(x => x.name).join(), s.vrows.join());
+        check(G, `${t.size} pass rates non-decreasing`, s.rates.every((r, i) => !i || r >= s.rates[i - 1] - 1e-9), s.rates.map(r => r.toFixed(2)).join(" "));
+        check(G, `${t.size} compare box under variants`, s.prev === "Variants", s.prev);
+        check(G, `${t.size} best variant named`, s.best === best.name, s.best);
+        check(G, `${t.size} one row per other variant`, s.rows.join() === want.slice(0, -1).map(x => x.name).join(), s.rows.join());
+        const exp = want.slice(0, -1).map(o => { const d = Math.round((best.pass - o.pass) * 100); return d ? `+${d} pts` : "same"; });
+        check(G, `${t.size} pass deltas`, s.cells.every((c, i) => c.pass[0] === exp[i] && c.pass[1] === (exp[i] === "same" ? "n" : "g")), s.cells.map(c => c.pass[0]).join(" | "));
+        const tone = (x, y) => Math.abs((x - y) / y) < 0.005 ? "n" : x > y ? "r" : "g";
+        check(G, `${t.size} time and cost tones`, s.cells.every((c, i) => c.ms[1] === tone(best.ms, want[i].ms) && c.cost[1] === tone(best.cost, want[i].cost)), s.cells.map(c => `${c.ms[0]}/${c.cost[0]}`).join(" | "));
+        check(G, `${t.size} three step charts in variant order`, s.charts.length === 3 && s.charts.every(ch => ch.cols.join() === s.vrows.join() && ch.best), JSON.stringify(s.charts.map(c => c.k + ":" + c.cols.length)));
+        check(G, `${t.size} charts and table inside card`, s.charts.every(ch => ch.fit) && s.tblFit && s.clipped === 0, `clipped ${s.clipped}`);
+        check(G, `${t.size} no horizontal overflow`, s.overflow <= 0, `overflow ${s.overflow}px`);
+        await shotCard(t, "compare");
+        await t.goto(`/p/demo/s/bugfix/runs`, `document.querySelectorAll('.r-name').length >= 1`);
+        await t.goto(hash + "?stress=18x3", `document.querySelectorAll('.vrow').length === 18 && !!document.querySelector('.vcmp')`);
+        const z = await t.ev(state);
+        check(G, `${t.size} 18 variants ordered by pass`, z.rates.every((r, i) => !i || r >= z.rates[i - 1] - 1e-9), z.rates.map(r => r.toFixed(2)).join(" "));
+        check(G, `${t.size} 18 variants table rows and charts`, z.rows.length === 17 && z.charts.every(ch => ch.cols.length === 18), `${z.rows.length} rows`);
+        check(G, `${t.size} 18 variants table scrolls inside card`, z.tblScroll && z.tblFit, JSON.stringify({ scroll: z.tblScroll, fit: z.tblFit }));
+        check(G, `${t.size} 18 variants charts fit`, z.charts.every(ch => ch.fit && ch.allIn) && z.overflow <= 0, `overflow ${z.overflow}px`);
+        await shotCard(t, "compare-many");
+        check(G, `${t.size} no console errors`, t.errors.length === 0, t.errors.slice(0, 2).join(" | "));
+        t.close();
+      }));
+      const t = await tab();
+      await t.viewport(1440, 900);
+      await t.goto(hash, ready);
+      await t.ev(`document.querySelector('.vcmp-x').click()`);
+      await t.waitFor(`!!document.querySelector('.vcmp.shut')`);
+      const shut = await t.ev(`({ h: document.querySelector('.vcmp').getBoundingClientRect().height, body: !!document.querySelector('.vcmp .vcmp-tbl, .vcmp .vcmp-charts'), ls: localStorage.getItem('eb.compare'), label: document.querySelector('.vcmp-x').getAttribute('aria-label') })`);
+      check(G, "hide collapses to header", !shut.body && shut.h < 72 && shut.ls === "0" && shut.label === "Show comparison", JSON.stringify(shut));
+      await shotCard(t, "compare-hidden");
+      await t.goto(`/p/demo/s/bugfix/runs`, `document.querySelectorAll('.r-name').length >= 1`);
+      await t.goto(hash, `document.querySelectorAll('.vrow').length === ${want.length} && !!document.querySelector('.vcmp')`);
+      check(G, "hidden state persists across reload", await t.ev(`!!document.querySelector('.vcmp.shut') && !document.querySelector('.vcmp-tbl')`));
+      await t.ev(`document.querySelector('.vcmp-x').click()`);
+      await t.waitFor(`!!document.querySelector('.vcmp-tbl')`);
+      check(G, "show restores box", await t.ev(`localStorage.getItem('eb.compare') === '1' && document.querySelectorAll('.vcmp-r[data-v]').length === ${want.length - 1}`));
+      check(G, "no console errors after toggle", t.errors.length === 0, t.errors.slice(0, 2).join(" | "));
+      t.close();
+    } finally {
+      BASE = keep;
+      srv?.kill();
+      rmSync(ws, { recursive: true, force: true });
+    }
+  },
   async shots() {
     const G = "shots";
     const dest = arg("shots-out", join(ROOT, "docs/screenshots"));
