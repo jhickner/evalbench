@@ -809,6 +809,9 @@ print(json.dumps({"pass": all(c["pass"] for c in checks), "checks": checks}))
         tblFit: inside(c.querySelector('.vcmp-tbl')), tblScroll: c.querySelector('.vcmp-tbl').scrollHeight > c.querySelector('.vcmp-tbl').clientHeight + 1,
         overflow: document.scrollingElement.scrollWidth - innerWidth,
         clipped: [...c.querySelectorAll('.vcmp-d')].filter(d => d.scrollWidth > d.clientWidth + 1).length,
+        stacked: new Set([...c.querySelectorAll('.vcmp-chart')].map(ch => Math.round(ch.getBoundingClientRect().top))).size > 1,
+        align: [...c.querySelectorAll('.vcmp-chart')].map(ch => { const k = ch.dataset.k, r = ch.getBoundingClientRect(), cells = [...c.querySelectorAll('.vcmp-r[data-v] .vcmp-c[data-k="' + k + '"]')].map(x => x.getBoundingClientRect()); const i = ['pass', 'ms', 'cost'].indexOf(k) + 2; const h = c.querySelector('.vcmp-th > :nth-child(' + i + ')').getBoundingClientRect(); return Math.max(Math.abs(h.left - r.left), Math.abs(h.right - r.right), ...cells.map(x => Math.max(Math.abs(x.left - r.left), Math.abs(x.right - r.right)))); }),
+        edge: (() => { const p = parseFloat(getComputedStyle(c).paddingRight), lim = cr.right - p + 0.5; return Math.max(...[...c.querySelectorAll('.vcmp-bv, .vcmp-chart .vcmp-col:last-child .vcmp-track')].map(e => e.getBoundingClientRect().right - lim), c.querySelector('.vcmp-x').getBoundingClientRect().right - (cr.right - 8)); })(),
       }; })()`;
       const shotCard = async (t, name) => {
         const b = await t.ev(`(() => { const r = document.querySelector('.vcmp').getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; })()`);
@@ -835,6 +838,8 @@ print(json.dumps({"pass": all(c["pass"] for c in checks), "checks": checks}))
         check(G, `${t.size} three step charts in variant order`, s.charts.length === 3 && s.charts.every(ch => ch.cols.join() === s.vrows.join() && ch.best), JSON.stringify(s.charts.map(c => c.k + ":" + c.cols.length)));
         check(G, `${t.size} charts and table inside card`, s.charts.every(ch => ch.fit) && s.tblFit && s.clipped === 0, `clipped ${s.clipped}`);
         check(G, `${t.size} no horizontal overflow`, s.overflow <= 0, `overflow ${s.overflow}px`);
+        check(G, `${t.size} table columns under charts`, s.stacked ? w <= 600 : s.align.every(d => d <= 1), JSON.stringify({ stacked: s.stacked, align: s.align }));
+        check(G, `${t.size} chart totals and toggle clear card edge`, s.edge <= 0, `edge ${s.edge.toFixed(1)}px`);
         await shotCard(t, "compare");
         await t.goto(`/p/demo/s/bugfix/runs`, `document.querySelectorAll('.r-name').length >= 1`);
         await t.goto(hash + "?stress=18x3", `document.querySelectorAll('.vrow').length === 18 && !!document.querySelector('.vcmp')`);
@@ -843,6 +848,8 @@ print(json.dumps({"pass": all(c["pass"] for c in checks), "checks": checks}))
         check(G, `${t.size} 18 variants table rows and charts`, z.rows.length === 17 && z.charts.every(ch => ch.cols.length === 18), `${z.rows.length} rows`);
         check(G, `${t.size} 18 variants table scrolls inside card`, z.tblScroll && z.tblFit, JSON.stringify({ scroll: z.tblScroll, fit: z.tblFit }));
         check(G, `${t.size} 18 variants charts fit`, z.charts.every(ch => ch.fit && ch.allIn) && z.overflow <= 0, `overflow ${z.overflow}px`);
+        check(G, `${t.size} 18 variants table columns under charts`, z.stacked ? w <= 600 : z.align.every(d => d <= 1), JSON.stringify({ stacked: z.stacked, align: z.align }));
+        check(G, `${t.size} 18 variants chart edge`, z.edge <= 0, `edge ${z.edge.toFixed(1)}px`);
         await shotCard(t, "compare-many");
         check(G, `${t.size} no console errors`, t.errors.length === 0, t.errors.slice(0, 2).join(" | "));
         t.close();

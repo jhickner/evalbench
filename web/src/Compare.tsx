@@ -50,7 +50,7 @@ function Steps({ vs, k, label }: { vs: VStat[]; k: Kind; label: string }) {
         <span className="vcmp-l">{label}</span>
         <span className="vcmp-bv mono">{show(best, k)}</span>
       </div>
-      <div className={'vcmp-bars' + (vs.length > 8 ? ' dense' : '')} style={{ gridTemplateColumns: `repeat(${vs.length}, minmax(${vs.length > 8 ? 12 : 36}px, 1fr))` }}>
+      <div className={'vcmp-bars' + (vs.length > 8 ? ' dense' : '')} style={{ gridTemplateColumns: `repeat(${vs.length}, minmax(0, 1fr))` }}>
         {vs.map((v, i) => {
           const d = i ? step(v, vs[i - 1], k) : null
           return (
@@ -102,13 +102,14 @@ export default function CompareCard({ v }: { v: RunView }) {
       </div>
       {open && (
         <>
-          <div className="vcmp-charts">
+          <div className="vcmp-charts vcmp-grid">
+            <span className="vcmp-pad" aria-hidden="true" />
             {KINDS.map(([k, l]) => (
               <Steps key={k} vs={vs} k={k} label={l} />
             ))}
           </div>
           <div className="vcmp-tbl" role="table">
-            <div className="vcmp-r vcmp-th" role="row">
+            <div className="vcmp-r vcmp-grid vcmp-th" role="row">
               <span role="columnheader">{best.name} vs</span>
               {KINDS.map(([k, l]) => (
                 <span key={k} role="columnheader">
@@ -117,7 +118,7 @@ export default function CompareCard({ v }: { v: RunView }) {
               ))}
             </div>
             {others.map((o) => (
-              <div key={o.name} className="vcmp-r" role="row" data-v={o.name}>
+              <div key={o.name} className="vcmp-r vcmp-grid" role="row" data-v={o.name}>
                 <span className="vcmp-n" role="cell" title={o.name}>
                   {o.name}
                 </span>

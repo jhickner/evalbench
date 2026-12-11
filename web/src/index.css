@@ -5952,10 +5952,23 @@ a.lrow.at:hover {
   color: var(--color-ink);
 }
 
-.vcmp-charts {
+.vcmp {
+  --vcmp-cols: minmax(96px, 160px) repeat(3, minmax(0, 1fr));
+  --vcmp-gap: 28px;
+}
+
+.vcmp-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 32px;
+  grid-template-columns: var(--vcmp-cols);
+  column-gap: var(--vcmp-gap);
+}
+
+.vcmp-charts {
+  row-gap: 16px;
+}
+
+.vcmp-pad {
+  min-width: 0;
 }
 
 .vcmp-chart {
@@ -5985,12 +5998,12 @@ a.lrow.at:hover {
 .vcmp-bars {
   display: grid;
   gap: 4px;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 2px;
+  margin: -2px;
 }
 
 .vcmp-bars.dense {
-  gap: 2px;
+  gap: 1px;
 }
 
 .vcmp-bars.dense .vcmp-step {
@@ -6084,9 +6097,7 @@ a.lrow.at:hover {
 }
 
 .vcmp-r {
-  display: grid;
-  grid-template-columns: minmax(80px, 1.2fr) repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  row-gap: 0;
   align-items: center;
   min-height: 44px;
   padding: 6px 0;
@@ -6137,20 +6148,33 @@ a.lrow.at:hover {
   white-space: nowrap;
 }
 
-@media (max-width: 860px) {
-  .vcmp-charts {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 1060px) {
+  .vcmp {
+    --vcmp-cols: minmax(72px, 112px) repeat(3, minmax(0, 1fr));
+    --vcmp-gap: 16px;
   }
 
   .vcmp-track {
-    height: 48px;
+    height: 56px;
   }
 }
 
 @media (max-width: 600px) {
-  .vcmp-r {
-    grid-template-columns: minmax(64px, 1fr) repeat(3, minmax(0, 1fr));
-    gap: 8px;
+  .vcmp {
+    --vcmp-cols: minmax(64px, 1fr) repeat(3, minmax(0, 1fr));
+    --vcmp-gap: 8px;
+  }
+
+  .vcmp-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vcmp-pad {
+    display: none;
+  }
+
+  .vcmp-track {
+    height: 48px;
   }
 
   .vcmp-c {
